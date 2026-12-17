@@ -807,3 +807,8 @@ footer .copyright .beian-gongan img {
   margin-right: 4px;
   vertical-align: -4px;
 }
+
+/* 页脚 Powered by 整段不拆行 */
+footer .copyright .footer-powered {
+  white-space: nowrap;
+}
