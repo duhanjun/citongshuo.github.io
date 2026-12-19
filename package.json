@@ -7,7 +7,11 @@
     "node": ">=18"
   },
   "scripts": {
-    "search": "pagefind --site _site"
+    "search": "pagefind --site _site",
+    "test": "node --test test/*.test.mjs",
+    "test:ruby": "ruby test/plugins_test.rb",
+    "assert:site": "node scripts/assert-site.mjs _site",
+    "drill:quota": "node scripts/esa-deploy-guard.mjs drill"
   },
   "devDependencies": {
     "pagefind": "1.5.2"

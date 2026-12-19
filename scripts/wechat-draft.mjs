@@ -29,7 +29,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const POSTS_DIR = path.join(ROOT, '_posts');
@@ -78,14 +78,44 @@ function readCredential(name) {
   return value;
 }
 
-async function postJson(url, body) {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const data = await res.json();
-  if (data.errcode) throw new Error(`微信接口报错 ${data.errcode}：${data.errmsg}`);
+// 错误输出脱敏：只保留 errcode/errmsg 摘要，绝不整包 JSON.stringify(data)，
+// 避免把接口返回中的敏感字段或凭据带入终端与异常上报。
+function apiError(action, data) {
+  const code = Number.isInteger(data?.errcode) ? data.errcode : 'unknown';
+  const msg = typeof data?.errmsg === 'string' ? data.errmsg.replace(/[\r\n]+/g, ' ') : '接口未返回 errmsg';
+  return new Error(`${action}失败：errcode=${code}, errmsg=${msg}`);
+}
+
+// 微信草稿接口要求 access_token 置于 query；通过 URL 对象设置，
+// 不把 token 拼进任何字符串模板、日志或错误消息（网络异常也统一吞掉原生 URL 信息）。
+function withToken(endpoint, token) {
+  const url = new URL(endpoint, `${API}/`);
+  url.searchParams.set('access_token', token);
+  return url.toString();
+}
+
+async function postJson(url, body, action = '微信接口请求') {
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    // 不透传底层 fetch 异常（可能包含完整 URL 与 token）
+    throw new Error(`${action}失败：网络请求异常（URL 已脱敏）`);
+  }
+  if (!res.ok) {
+    throw new Error(`${action}失败：HTTP ${res.status}（URL 已脱敏）`);
+  }
+  let data;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error(`${action}失败：响应不是合法 JSON`);
+  }
+  if (data && data.errcode) throw apiError(action, data);
   return data;
 }
 
@@ -96,17 +126,17 @@ async function getAccessToken() {
     grant_type: 'client_credential',
     appid,
     secret,
-  });
-  if (!data.access_token) throw new Error(`换取 access_token 失败：${JSON.stringify(data)}`);
+  }, '换取 access_token');
+  if (!data || !data.access_token) throw apiError('换取 access_token', data);
   return data.access_token;
 }
 
 async function listDrafts(token, withContent) {
-  const data = await postJson(`${API}/draft/batchget?access_token=${token}`, {
+  const data = await postJson(withToken('draft/batchget', token), {
     offset: 0,
     count: 20,
     no_content: withContent ? 0 : 1,
-  });
+  }, '拉取草稿列表');
   return data.item || [];
 }
 
@@ -512,8 +542,8 @@ function printDraftList(items) {
   }
 }
 
-async function main() {
-  const args = parseArgs(process.argv.slice(2));
+async function main(argv = process.argv.slice(2)) {
+  const args = parseArgs(argv);
 
   if (!args.list && !args.fetch && !args['media-id']) {
     console.log('用法：node scripts/wechat-draft.mjs --list | --fetch "标题关键字" | --media-id <media_id>');
@@ -531,7 +561,7 @@ async function main() {
   let news;
   let mediaId = args['media-id'];
   if (mediaId) {
-    const data = await postJson(`${API}/draft/get?access_token=${token}`, { media_id: mediaId });
+    const data = await postJson(withToken('draft/get', token), { media_id: mediaId }, '读取草稿详情');
     news = data.news_item?.[0];
   } else {
     const keyword = String(args.fetch);
@@ -627,7 +657,12 @@ async function main() {
   console.log(`共 ${images.length} 张图片，Markdown 正文 ${body.length} 字。`);
 }
 
-main().catch((err) => {
-  console.error(`失败：${err.message}`);
-  process.exit(1);
-});
+export { parseArgs, apiError, withToken, htmlToMarkdown, main };
+
+// 仅作为 CLI 直接执行时进入主流程；被单测 import 时不触发网络与参数校验
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((err) => {
+    console.error(`失败：${err.message}`);
+    process.exit(1);
+  });
+}
