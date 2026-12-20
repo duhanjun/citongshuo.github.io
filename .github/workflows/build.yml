@@ -21,21 +21,18 @@ jobs:
     steps:
       # T-2: actions/checkout@v4 已固定到 40 位 commit SHA（GitHub API 核验）。
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
- # v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       # T-2: ruby/setup-ruby@v1 已固定到 40 位 commit SHA（GitHub API 核验）。
       - name: Setup Ruby
-        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973
- # v1
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
         with:
           ruby-version: "3.3.13"
           bundler-cache: true
 
       # T-2: actions/setup-node@v4 已固定到 40 位 commit SHA（GitHub API 核验）。
       - name: Setup Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
- # v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: "npm"
@@ -76,8 +73,7 @@ jobs:
 
       # T-2: actions/upload-artifact@v4 已固定到 40 位 commit SHA（GitHub API 核验）。
       - name: Upload site artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
- # v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: site
           path: _site
@@ -98,8 +94,7 @@ jobs:
     steps:
       # T-2: actions/checkout@v4 已固定到 40 位 commit SHA（GitHub API 核验）。
       - name: Checkout deploy branch
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
- # v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: deploy
           path: deploy-wt
@@ -107,15 +102,13 @@ jobs:
 
       # T-2: actions/checkout@v4 已固定到 40 位 commit SHA（GitHub API 核验）。
       - name: Checkout source scripts
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
- # v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: src
 
       # T-2: actions/download-artifact@v4 已固定到 40 位 commit SHA（GitHub API 核验）。
       - name: Download site artifact
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
- # v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: site
           path: src/_site
