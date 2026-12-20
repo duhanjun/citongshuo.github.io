@@ -12,7 +12,8 @@ url: "https://www.citongshuo.online" # your host, for absolute URL（末尾不�
 baseurl: "" # for example, '/blog' if your blog hosted on 'host/blog'
 
 # Publish posts or collection documents with a future date.
-future: true
+# T-9: production build must not publish future-dated posts.
+future: false
 
 # SNS settings
 # feed.xml 由 jekyll-feed 实际生成，开启后 sns-links 会显示订阅入口
