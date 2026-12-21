@@ -799,3 +799,16 @@ html[data-theme="dark"] .sidebar-container a {
   outline: 2px solid var(--ct-accent);
   outline-offset: 1px;
 }
+
+/* 页脚公安备案图标与文字基线对齐 */
+footer .copyright .beian-gongan img {
+  width: 18px;
+  height: 20px;
+  margin-right: 4px;
+  vertical-align: -4px;
+}
+
+/* 页脚 Powered by 整段不拆行 */
+footer .copyright .footer-powered {
+  white-space: nowrap;
+}
