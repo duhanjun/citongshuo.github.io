@@ -48,8 +48,21 @@ end
 module Kernel
   alias_method :require_without_pinyin_stub, :require
   def require(name)
-    return true if name == 'ruby-pinyin'
+    # ruby-pinyin / rqrcode 均为非 bundled 依赖；裸 ruby 单测不加载，
+    # 用下方轻量替身覆盖 filter 分支，真实二维码生成由 bundle exec 的 Jekyll 构建覆盖。
+    return true if %w[ruby-pinyin rqrcode].include?(name)
     require_without_pinyin_stub(name)
+  end
+end
+
+# rqrcode 最小测试替身：仅用于验证 qr_svg 过滤器的空值/非空 SVG 分支。
+module RQRCode
+  class QRCode
+    def initialize(_text); end
+
+    def as_svg(**_options)
+      '<svg></svg>'
+    end
   end
 end
 
