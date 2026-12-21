@@ -43,10 +43,9 @@ try {
     $routineName = (Get-Content (Join-Path $repoRoot "esa.jsonc") -Raw | ConvertFrom-Json).name
 } catch { }
 
-# ESA 免费模式每个函数仅保留 5 个代码版本，每次 deploy 构建都会新增一个，
-# 满额后新构建会静默失败（推送成功但线上不更新）。发布前先清掉无用的旧版本。
-# 保留策略：生产/预发正在使用的版本 + 最新 2 个，最多 4 个，新增本次构建后仍不超过 5 个。
-# 不要改成“+3”：两个环境 + 3 个历史版本 + 本次构建 = 6，会超配额。
+# ESA 免费模式每个函数仅保留 5 个代码版本，满额后新构建会静默失败（推送成功但线上不更新）。
+# 配额预检、回滚窗口（目标 >=3 版）与旧版清理统一复用 scripts/esa-deploy-guard.mjs，
+# 与受控 CI 的 deploy job 保持同一判据，避免两处漂移。
 Write-Host "[1/6] 预检 ESA 代码版本配额..." -ForegroundColor Cyan
 if ($NoPush) {
     Write-Host "  -NoPush：跳过 ESA 配额预检与上线确认。" -ForegroundColor Yellow
@@ -55,27 +54,13 @@ if ($NoPush) {
 } elseif (-not (Get-Command aliyun -ErrorAction SilentlyContinue)) {
     Fail "未检测到 aliyun CLI；发布前必须安装并配置，否则无法清理版本/确认上线。"
 } else {
-    try {
-        $routine = (aliyun esa GetRoutine --Name $routineName | Out-String) | ConvertFrom-Json
-        $prodVersionBefore = ($routine.Envs | Where-Object { $_.Env -eq 'production' }).CodeVersion
-        $allVersions = ((aliyun esa ListRoutineCodeVersions --Name $routineName | Out-String) | ConvertFrom-Json).CodeVersions
-
-        # 保留：生产/预发环境正在使用的版本，以及最新 2 个版本（便于回滚）
-        $keep = New-Object System.Collections.Generic.HashSet[string]
-        foreach ($env in $routine.Envs) {
-            if ($env.CodeVersion) { [void]$keep.Add([string]$env.CodeVersion) }
-        }
-        $allVersions | Sort-Object -Property CreateTime -Descending | Select-Object -First 2 | ForEach-Object { [void]$keep.Add([string]$_.CodeVersion) }
-
-        $obsolete = $allVersions | Where-Object { -not $keep.Contains([string]$_.CodeVersion) }
-        foreach ($v in $obsolete) {
-            aliyun esa DeleteRoutineCodeVersion --Name $routineName --CodeVersion $v.CodeVersion | Out-Null
-            Write-Host "  已清理旧版本 $($v.CodeVersion)" -ForegroundColor DarkGray
-        }
-        Write-Host "  共 $($allVersions.Count) 个版本，保留 $($keep.Count) 个。" -ForegroundColor DarkGray
-    } catch {
-        Fail "ESA 配额预检/清理失败，已中止：$_"
+    $precheckOut = (node scripts/esa-deploy-guard.mjs precheck --routine $routineName | Out-String)
+    if ($LASTEXITCODE -ne 0) {
+        Fail "ESA 配额预检/清理失败，已中止。"
     }
+    $m = [regex]::Match($precheckOut, 'ESA_PROD_VERSION_BEFORE=(\S+)')
+    if ($m.Success) { $prodVersionBefore = $m.Groups[1].Value }
+    Write-Host $precheckOut.TrimEnd() -ForegroundColor DarkGray
 }
 
 Write-Host "[2/6] 构建 Jekyll 站点..." -ForegroundColor Cyan
@@ -86,19 +71,13 @@ if ($LASTEXITCODE -ne 0) {
     Fail "构建失败，已中止。"
 }
 
-# 产物断言：审计/工具配置不得进入站点，核心文件必须存在
-foreach ($forbidden in @("_site/2026-11-03", "_site/esa.jsonc")) {
+# 产物断言：审计/运维文档与工具配置不得进入站点，核心文件必须存在
+foreach ($forbidden in @("_site/2026-11-03", "_site/esa.jsonc", "_site/docs", "_site/Docs", "_site/docs/ROLLBACK.md", "_site/Docs/ROLLBACK.md")) {
     if (Test-Path $forbidden) {
         Fail "构建产物包含禁止路径：$forbidden（请检查 _config.yml 的 exclude）"
     }
 }
-if (-not (Test-Path "_site/index.html")) {
-    Fail "构建产物缺少 index.html。"
-}
-if (-not (Test-Path "_site/sitemap.xml")) {
-    Fail "构建产物缺少 sitemap.xml。"
-}
-Write-Host "  产物检查通过：无审计目录/esa.jsonc，核心文件存在。" -ForegroundColor DarkGray
+Write-Host "  产物检查通过：无审计目录/运维文档/esa.jsonc。" -ForegroundColor DarkGray
 
 # 生成 Pagefind 全文搜索索引（产物落在 _site/pagefind）。
 # 生产 UI 的查询侧不会按中文词边界切分「估值」「赛道」这类词，实测原生索引在
@@ -116,24 +95,12 @@ npx --no-install pagefind --site $pagefindSrc --output-path "_site/pagefind"
 if ($LASTEXITCODE -ne 0) {
     Fail "Pagefind 索引生成失败，已中止（请检查 package.json 固定版本与 node_modules）。"
 }
-$entryPath = "_site/pagefind/pagefind-entry.json"
-if (-not (Test-Path $entryPath)) {
-    Fail "Pagefind 未生成 pagefind-entry.json。"
+# 产物断言与 CI 共用同一脚本（scripts/assert-site.mjs），避免两处判定漂移
+node scripts/assert-site.mjs "_site"
+if ($LASTEXITCODE -ne 0) {
+    Fail "共享产物断言失败，已中止。"
 }
-# Windows PowerShell 5.1 的 Get-Content 默认按 ANSI 读取，会把 UTF-8 的
-# include_characters/中文 description 读成乱码；这里显式用 .NET UTF-8 读取。
-$entry = ([IO.File]::ReadAllText((Join-Path $repoRoot $entryPath)) | ConvertFrom-Json)
-$packageJson = ([IO.File]::ReadAllText((Join-Path $repoRoot "package.json")) | ConvertFrom-Json)
-$expectedPagefind = $packageJson.devDependencies.pagefind
-if ($entry.version -ne $expectedPagefind) {
-    Fail "Pagefind 实际版本 $($entry.version) 与 package.json 固定的 $expectedPagefind 不一致。"
-}
-$postCount = (Get-ChildItem "_posts" -File | Measure-Object).Count
-$indexedPages = ($entry.languages.PSObject.Properties | ForEach-Object { $_.Value.page_count } | Measure-Object -Sum).Sum
-if ($indexedPages -ne $postCount) {
-    Fail "Pagefind 索引页数 $indexedPages 与文章数 $postCount 不一致。"
-}
-Write-Host "  Pagefind $($entry.version) 已索引 $indexedPages 页。" -ForegroundColor DarkGray
+Write-Host "  产物断言通过（含核心文件、禁止路径与 Pagefind 版本/页数一致性）。" -ForegroundColor DarkGray
 
 # 本站只按需加载 pagefind-ui.js / pagefind-ui.css（其内部仅 import pagefind.js），
 # Pagefind 一并生成的 component-ui / modular-ui / highlight 资产无人引用，删掉约 279KB。
@@ -246,24 +213,10 @@ if ($NoPush -or -not $deployPushed) {
 } elseif (-not $routineName -or -not $prodVersionBefore) {
     Fail "缺少项目名或推送前的生产版本号，无法自动确认上线。"
 } else {
-    $deadline = (Get-Date).AddSeconds(600)
-    $prodVersionNow = $null
-    while ((Get-Date) -lt $deadline) {
-        Start-Sleep -Seconds 15
-        try {
-            $prodEnv = ((aliyun esa GetRoutine --Name $routineName | Out-String) | ConvertFrom-Json).Envs | Where-Object { $_.Env -eq 'production' }
-            if ($prodEnv.CodeVersion -and $prodEnv.CodeVersion -ne $prodVersionBefore) {
-                $prodVersionNow = $prodEnv.CodeVersion
-                break
-            }
-        } catch { }
-    }
-    if ($prodVersionNow) {
-        Write-Host "  已上线，生产版本 $prodVersionNow（上一版 $prodVersionBefore）" -ForegroundColor Green
-    } else {
-        Write-Host "  等待 600 秒仍未出现新版本，ESA 构建可能失败了。" -ForegroundColor Red
-        Write-Host "  常见原因：ESA 生产分支尚未改绑到 deploy、代码版本配额已满、esa.jsonc 配置有误。" -ForegroundColor Yellow
-        Write-Host "  可执行 aliyun esa GetRoutine --Name $routineName 排查。" -ForegroundColor Yellow
-        exit 1
+    # 上线后版本号确认与受控 CI 共用 scripts/esa-deploy-guard.mjs
+    # （复用原 :243-268 的 600s / 15s 轮询判据与静默失败告警，避免两处漂移）
+    node scripts/esa-deploy-guard.mjs confirm --routine $routineName --before $prodVersionBefore
+    if ($LASTEXITCODE -ne 0) {
+        Fail "ESA 上线确认失败：600 秒内未出现新生产版本（可能是配额已满 / deploy 未绑定 production / esa.jsonc 有误）。"
     }
 }

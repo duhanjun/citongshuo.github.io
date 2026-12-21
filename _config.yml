@@ -12,7 +12,8 @@ url: "https://www.citongshuo.online" # your host, for absolute URL（末尾不�
 baseurl: "" # for example, '/blog' if your blog hosted on 'host/blog'
 
 # Publish posts or collection documents with a future date.
-future: true
+# T-9: production build must not publish future-dated posts.
+future: false
 
 # SNS settings
 # feed.xml 由 jekyll-feed 实际生成，开启后 sns-links 会显示订阅入口
@@ -55,6 +56,10 @@ exclude:
     "esa.jsonc",
     "package.json",
     "package-lock.json",
+    "docs",
+    "Docs",
+    "SECURITY.md",
+    "security-headers.conf",
   ]
 anchorjs: true # if you want to customize anchor. check out line:181 of `post.html`
 # If you have timezone issue (e.g. #68) in China, uncomment to use this:
@@ -91,7 +96,7 @@ jekyll-minifier:
 # Markdown settings
 # replace redcarpet to kramdown,
 # although redcarpet can auto highlight code, the lack of header-id make the catalog impossible, so I switch to kramdown
-# document: http://jekyllrb.com/docs/configuration/#kramdown
+# document: https://jekyllrb.com/docs/configuration/#kramdown
 markdown: kramdown
 kramdown:
   input: GFM # use Github Flavored Markdown !important
@@ -140,8 +145,8 @@ friends:
     { title: "Wind", href: "https://www.wind.com.cn/" },
     { title: "Choice", href: "https://choice.eastmoney.com/" },
     { title: "通达信", href: "https://www.tdx.com.cn/" },
-    { title: "PTrade", href: "http://121.41.137.161:9091/hub/help/api#API文档" },
-    { title: "QMT", href: "http://docs.thinktrader.net/vip/QMT/#QMT" },
+    { title: "PTrade", href: "https://121.41.137.161:9091/hub/help/api#API文档" },
+    { title: "QMT", href: "https://docs.thinktrader.net/vip/QMT/#QMT" },
     { title: "掘金量化", href: "https://www.myquant.cn/docs/guide/35" },
     { title: "华泰证券", href: "https://www.htsc.com.cn/" },
   ]

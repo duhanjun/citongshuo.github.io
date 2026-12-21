@@ -175,8 +175,9 @@
             n = $(this).prop('tagName').toLowerCase();
             i = "#" + id;
             t = $(this).text();
-            c = $('<a href="' + i + '" rel="nofollow">' + t + '</a>');
-            l = $('<li class="' + n + '_nav"></li>').append(c);
+            // 用 DOM API 设置属性与文本，避免标题文本被当作 HTML 解析
+            c = $('<a></a>').attr('href', i).attr('rel', 'nofollow').text(t);
+            l = $('<li></li>').addClass(n + '_nav').append(c);
             $(selector).append(l);
         });
         return true;
@@ -226,14 +227,9 @@
         var script = document.createElement('script');
         script.src = '{{ "/js/simple-jekyll-search.min.js" | relative_url }}';
         script.onload = function () {
-            // https://stackoverflow.com/questions/1912501/unescape-html-entities-in-javascript
-            function htmlDecode(input) {
-                var e = document.createElement('textarea');
-                e.innerHTML = input;
-                // handle case of empty input
-                return e.childNodes.length === 0 ? "" : e.childNodes[0].nodeValue;
-            }
-
+            // search.json 的 title/subtitle 已经过 Liquid `| escape`，SimpleJekyllSearch
+            // 将其插入 innerHTML 时即可正确显示为纯文本；不再做 htmlDecode 反转义
+            // （反转义会把 &lt;img onerror=...&gt; 还原为可执行标签，形成 DOM 注入）。
             SimpleJekyllSearch({
                 searchInput: document.getElementById('search-input'),
                 resultsContainer: document.getElementById('search-results'),
@@ -241,18 +237,7 @@
                 searchResultTemplate: '<div class="post-preview item"><a href="{url}"><h2 class="post-title">{title}</h2><h3 class="post-subtitle">{subtitle}</h3><hr></a></div>',
                 noResultsText: '{{ site.data.ui-text[site.ui_lang].no_results }}',
                 limit: 50,
-                fuzzy: false,
-                // a hack to get escaped subtitle unescaped. for some reason, 
-                // post.subtitle w/o escape filter nuke entire search.
-                templateMiddleware: function (prop, value, template) {
-                    if (prop === 'subtitle' || prop === 'title') {
-                        if (value.indexOf("code")) {
-                            return htmlDecode(value);
-                        } else {
-                            return value;
-                        }
-                    }
-                }
+                fuzzy: false
             });
         };
         document.body.appendChild(script);

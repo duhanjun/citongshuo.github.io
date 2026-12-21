@@ -3,23 +3,35 @@ Credits: this script is shamelessly borrowed from
 https://github.com/kitian616/jekyll-TeXt-theme
 */
 (function() {
+  function safeDecode(value) {
+    if (value === undefined) return undefined;
+    try {
+      // url_encode 把空格编码为 '+'，其余按百分号编码
+      return decodeURIComponent(value.replace(/\+/g, ' '));
+    } catch (e) {
+      // 非法百分号序列原样返回，避免 URIError 中断页面
+      return value;
+    }
+  }
+
   function queryString() {
-    // This function is anonymous, is executed immediately and
-    // the return value is assigned to QueryString!
-    var i = 0, queryObj = {}, pair;
+    var i = 0, queryObj = Object.create(null), pair, key, value;
     var queryStr = window.location.search.substring(1);
     var queryArr = queryStr.split('&');
     for (i = 0; i < queryArr.length; i++) {
       pair = queryArr[i].split('=');
+      key = safeDecode(pair[0]);
+      if (!key) continue;
+      value = pair.length > 1 ? safeDecode(pair.slice(1).join('=')) : undefined;
       // If first entry with this name
-      if (typeof queryObj[pair[0]] === 'undefined') {
-        queryObj[pair[0]] = pair[1];
+      if (typeof queryObj[key] === 'undefined') {
+        queryObj[key] = value;
         // If second entry with this name
-      } else if (typeof queryObj[pair[0]] === 'string') {
-        queryObj[pair[0]] = [queryObj[pair[0]], pair[1]];
+      } else if (typeof queryObj[key] === 'string') {
+        queryObj[key] = [queryObj[key], value];
         // If third or later entry with this name
       } else {
-        queryObj[pair[0]].push(pair[1]);
+        queryObj[key].push(value);
       }
     }
     return queryObj;
@@ -64,7 +76,10 @@ https://github.com/kitian616/jekyll-TeXt-theme
       if (!_tag) {
         return $tagShowAll;
       }
-      var _buttons = $articleTags.filter('[data-encode="' + _tag + '"]');
+      // 白名单：遍历已知按钮做精确字符串比对，绝不把 query 拼进 jQuery 选择器
+      var _buttons = $articleTags.filter(function () {
+        return $(this).attr('data-encode') === _tag;
+      });
       if (_buttons.length === 0) {
         return $tagShowAll;
       }
@@ -122,17 +137,26 @@ https://github.com/kitian616/jekyll-TeXt-theme
         if (_tag === '' || typeof _tag !== 'string') {
           setUrlQuery();
         } else {
-          setUrlQuery('?tag=' + _tag);
+          setUrlQuery('?tag=' + encodeURIComponent(_tag));
         }
       } else {
         buttonFocus(searchButtonsByTag(tag));
       }
     }
 
-    var query = queryString(), 
-        _tag = query.tag;
+    var query = queryString(),
+        _tag = query.tag,
+        knownEncodedTags = Object.create(null);
 
-    init(); 
+    init();
+    // 仅接受页面上真实存在的编码标签，非法 ?tag= 值按「全部」处理
+    $articleTags.each(function () {
+      var enc = $(this).attr('data-encode');
+      if (typeof enc === 'string') knownEncodedTags[enc] = true;
+    });
+    if (typeof _tag !== 'string' || !knownEncodedTags[_tag]) {
+      _tag = undefined;
+    }
     tagSelect(_tag);
 
     $tags.on('click', 'a', function() {   /* only change */

@@ -5,6 +5,7 @@ on:
   pull_request:
   workflow_dispatch:
 
+# 顶层最小权限；各 job 仅声明自身所需权限（build 只读，deploy 需写 deploy 分支）
 permissions:
   contents: read
 
@@ -15,24 +16,40 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
+      # T-2: actions/checkout@v4 已固定到 40 位 commit SHA（GitHub API 核验）。
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
+      # T-2: ruby/setup-ruby@v1 已固定到 40 位 commit SHA（GitHub API 核验）。
       - name: Setup Ruby
-        uses: ruby/setup-ruby@v1
+        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
         with:
           ruby-version: "3.3.13"
           bundler-cache: true
 
+      # T-2: actions/setup-node@v4 已固定到 40 位 commit SHA（GitHub API 核验）。
       - name: Setup Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: "npm"
 
       - name: Install Node dependencies
         run: npm ci
+
+      - name: Verify pinned action SHAs
+        run: |
+          node -e "const fs=require('fs');const s=fs.readFileSync('.github/workflows/build.yml','utf8');const uses=[...s.matchAll(/^\s*uses:\s*(\S+)/gm)].map(m=>m[1]);const bad=uses.filter(u=>!/^[^@]+@[0-9a-f]{40}$/i.test(u));if(bad.length){console.error('未固定为 40 位 SHA:',bad);process.exit(1)}const placeholders=uses.filter(u=>/@0{40}$/.test(u));if(placeholders.length)console.log('注意: 以下为离线占位符，需人工联网核验替换:',placeholders.join(', '))"
+
+      # 构建前先跑最小单测（node:test + Ruby 标准库 minitest），无需网络与额外依赖
+      # 用裸 ruby 而非 bundle exec：minitest 是 Ruby 标准库 bundled gem，不在 Gemfile 内
+      - name: Run unit tests
+        run: |
+          npm test
+          ruby test/plugins_test.rb
 
       - name: Build Jekyll
         env:
@@ -50,16 +67,86 @@ jobs:
 
       - name: Assert build output
         run: |
-          test -f _site/index.html
-          test -f _site/sitemap.xml
-          test -f _site/pagefind/pagefind-entry.json
-          test ! -e _site/2026-11-03
-          test ! -e _site/esa.jsonc
-          node -e "const fs=require('fs');const count=fs.readdirSync('_posts').filter(f=>f.endsWith('.md')).length;const e=require('./_site/pagefind/pagefind-entry.json');const pages=e.languages['zh-cn']&&e.languages['zh-cn'].page_count;if(pages!==count){console.error('page_count',pages,'posts',count);process.exit(1)}"
+          node scripts/assert-site.mjs _site
+          test ! -e _site/docs/ROLLBACK.md
+          test ! -e _site/Docs/ROLLBACK.md
 
+      # T-2: actions/upload-artifact@v4 已固定到 40 位 commit SHA（GitHub API 核验）。
       - name: Upload site artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: site
           path: _site
           retention-days: 7
+
+  # 受控部署：仅在 main 分支、非 PR 触发；受保护环境 secrets 提供 ESA 凭据。
+  # 保留 build-deploy.ps1 为本地兜底，二者共用 scripts/esa-deploy-guard.mjs 的配额守卫与上线确认逻辑。
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: write
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      # T-2: actions/checkout@v4 已固定到 40 位 commit SHA（GitHub API 核验）。
+      - name: Checkout deploy branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: deploy
+          path: deploy-wt
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      # T-2: actions/checkout@v4 已固定到 40 位 commit SHA（GitHub API 核验）。
+      - name: Checkout source scripts
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: src
+
+      # T-2: actions/download-artifact@v4 已固定到 40 位 commit SHA（GitHub API 核验）。
+      - name: Download site artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: site
+          path: src/_site
+
+      - name: Assert artifact and ESA quota (>=3 rollback versions)
+        working-directory: src
+        env:
+          ALIYUN_ACCESS_KEY_ID: ${{ secrets.ALIYUN_ACCESS_KEY_ID }}
+          ALIYUN_ACCESS_KEY_SECRET: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
+          ESA_ROUTINE_NAME: ${{ vars.ESA_ROUTINE_NAME }}
+        run: |
+          node scripts/assert-site.mjs _site
+          node scripts/esa-deploy-guard.mjs precheck --routine "${ESA_ROUTINE_NAME:-citongshuo}" --strict
+
+      - name: Sync deploy branch
+        working-directory: src
+        run: |
+          rm -rf ../deploy-wt/_site
+          cp -r _site ../deploy-wt/_site
+          cp esa.jsonc ../deploy-wt/esa.jsonc
+          cd ../deploy-wt
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "产物无变化，跳过推送。"
+            echo "DEPLOY_PUSHED=false" >> "$GITHUB_ENV"
+          else
+            git commit -m "chore: 从受控 CI 同步站点产物 ${GITHUB_SHA}"
+            git push origin deploy
+            echo "DEPLOY_PUSHED=true" >> "$GITHUB_ENV"
+          fi
+
+      - name: Confirm production version (reuse build-deploy.ps1 polling logic)
+        if: env.DEPLOY_PUSHED == 'true'
+        working-directory: src
+        env:
+          ALIYUN_ACCESS_KEY_ID: ${{ secrets.ALIYUN_ACCESS_KEY_ID }}
+          ALIYUN_ACCESS_KEY_SECRET: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
+          ESA_ROUTINE_NAME: ${{ vars.ESA_ROUTINE_NAME }}
+        run: node scripts/esa-deploy-guard.mjs confirm --routine "${ESA_ROUTINE_NAME:-citongshuo}"
