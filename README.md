@@ -3,6 +3,8 @@
 Jekyll 4.4 静态站点：源码在 `main`，发布产物在 `deploy`，由阿里云 ESA 从 `deploy` 构建并托管。
 本仓库不存放任何明文密钥或凭据；本地环境变量文件（`.env` / `.env.*`）已被 `.gitignore` 忽略。
 
+站点结构：`/` 为品牌落地页（新设计，独立 `index.html`），`/blog/` 为文章列表（原根 `index.html` 迁移，分页 `paginate_path: /blog/page:num/`），文章详情 URL 保持不变；`/about/` 保留为社群详情与嘉宾阵容页。落地页的 logo 与二维码已本地化到 `img/`，不再依赖外部 CDN。
+
 ## 1. 环境与依赖
 
 - Ruby / Node 版本以 `mise.toml` 与 `.github/workflows/build.yml` 为准（Ruby 3.3.x、Node 22）。

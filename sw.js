@@ -29,6 +29,8 @@ const PRECACHE_LIST = [
   "./img/icon_wechat.png",
   "./img/home-bg.jpg",
   "./img/home-bg-1280.webp",
+  "./img/landing-logo.png",
+  "./img/landing-community-qr.webp",
   "./img/cover-community-1280.webp",
   "./css/hux-blog.min.css",
   "./css/bootstrap.min.css",

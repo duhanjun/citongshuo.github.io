@@ -1,13 +1,13 @@
 # Site settings
 encoding: utf-8
 title: 刺桐说
-SEOTitle: 刺桐说 - 专业投资者共创社群
+SEOTitle: 刺桐说 · AI 原生的专业投资者共创社群
 #header-img: img/home-bg.jpg
 header-bg-css: #060608
 #header-mask: 0.3
 email: touziweilai@qq.com
-description: "刺桐说是一个专业、严谨、务实的投资者社群，成员来自券商、基金、期货、银行等机构。我们相信一群人聚在一起，可以创造超越个体的价值。"
-keyword: "刺桐说, 刺桐说社群, 二哥聊指数, 金融, 投资, 理财, 交易, 股票, 基金, ETF, 博客, 网站, "
+description: "刺桐说是一个 AI 原生的专业投资者共创社群：同频的高质量交流圈层、拿来就能用的投研知识库、开箱即用的刺桐说 Pro 投研专家团。"
+keyword: "刺桐说, 刺桐说社群, 刺桐说Pro, 投研知识库, AI投研, MCP, WorkBuddy, 二哥聊指数, 金融, 投资, 交易, 股票, 基金, ETF, 博客, 网站, "
 url: "https://www.citongshuo.online" # your host, for absolute URL（末尾不加斜杠，模板中有 site.url 与 page.url 直接拼接处）
 baseurl: "" # for example, '/blog' if your blog hosted on 'host/blog'
 
@@ -30,6 +30,7 @@ RSS: true
 highlighter: rouge
 permalink: pretty
 paginate: 10
+paginate_path: "/blog/page:num/"
 # 界面文案语言（对应 _data/ui-text.yml 下的 key）
 ui_lang: zh
 # 页面 front matter 默认值：页面标题集中在此维护（页面 front matter 不支持 Liquid 渲染）
@@ -125,7 +126,7 @@ ba_track_id: 4d07ea19b8125b94a1f23e6abb7513a0
 
 # Sidebar settings
 sidebar: true # whether or not using Sidebar.
-sidebar-about-description: "刺桐说是一个专业、严谨、务实的投资者社群，成员来自券商、基金、期货、银行等机构。我们相信一群人聚在一起，可以创造超越个体的价值。"
+sidebar-about-description: "刺桐说是一个 AI 原生的专业投资者共创社群，成员来自券商、基金、期货、银行等机构。我们相信一群人聚在一起的价值，现在可以被 AI 调用。"
 #sidebar-avatar: img/home-bg-logo.png # use absolute URL, seeing it's used in both `/` and `/about/`
 
 # Featured Tags
